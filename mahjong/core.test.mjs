@@ -64,6 +64,26 @@ g = Game.restore(JSON.parse(JSON.stringify(new Game('more', rnd))), rnd);
 assert.equal(g.left.length, 56);
 assert.deepEqual(['easy', 'normal', 'more', 'hard', '?'].map(currentLevel), ['gentle', 'medium', 'hard', 'hard', 'medium']);
 
+// 開局相同的牌要分散：擠在兩格內的組數，要比純隨機（約 18～22 組）少一半以上；每種牌的張數不能變
+for (const key of Object.keys(LEVELS)) {
+  let near = 0;
+  for (let i = 0; i < 50; i++) {
+    const { tiles } = new Game(key, rnd);
+    const count = {};
+    for (const t of tiles) count[t.kind] = (count[t.kind] || 0) + 1;
+    assert.ok(Object.values(count).every((n) => n % 2 === 0));
+    assert.equal(Object.keys(count).length, LEVELS[key].kinds);
+    for (const a of tiles) {
+      for (const b of tiles) {
+        const dr = Math.abs(a.r - b.r);
+        const dc = Math.abs(a.c - b.c);
+        if (a.id < b.id && a.kind === b.kind && dr + dc > 1 && Math.max(dr, dc) <= 2) near++;
+      }
+    }
+  }
+  assert.ok(near / 50 < 9, `${key} 相同的牌太集中：${near / 50}`);
+}
+
 // 隨意亂玩，每一局都一定消得完
 for (const key of Object.keys(LEVELS)) {
   const N = 300;

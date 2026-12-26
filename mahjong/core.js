@@ -3,7 +3,7 @@
 
 // open：開局可以直接點掉的對數範圍，越少越難
 export const LEVELS = {
-  gentle: { name: '簡單', rows: 7, cols: 6, kinds: 11, open: [4, 99] },
+  gentle: { name: '簡單', rows: 7, cols: 6, kinds: 11, open: [3, 5] },
   medium: { name: '普通', rows: 8, cols: 7, kinds: 14, open: [2, 4] },
   hard: { name: '困難', rows: 8, cols: 8, kinds: 16, open: [1, 2] },
 };
@@ -46,6 +46,7 @@ export class Game {
       this.tiles.push({ id, kind: deck[id], r: Math.floor(id / cols), c: id % cols, gone: false });
     }
     this.reshuffle(...open);
+    this.spread(open[1]);
   }
 
   static restore(data, rnd = Math.random) {
@@ -225,6 +226,35 @@ export class Game {
 
   tapPairs() {
     return this.left.filter((t) => this.tapMatch(t)).length / 2;
+  }
+
+  // 把相同的牌拉開：隨機交換兩張，變得更分散、開局能點的牌又沒變少才留下
+  spread(maxPairs) {
+    const tiles = this.left;
+    const minPairs = this.tapPairs(); // 不讓開局能點的牌變少
+    // 一張牌離其他相同的牌越近、或在同一排同一列，分數越高
+    const crowd = (t) => {
+      let sum = 0;
+      for (const o of tiles) {
+        if (o === t || o.kind !== t.kind) continue;
+        const dr = o.r - t.r;
+        const dc = o.c - t.c;
+        sum += 1 / (dr * dr + dc * dc) + (dr && dc ? 0 : 0.15);
+      }
+      return sum;
+    };
+    for (let i = 0; i < 1500; i++) {
+      const a = tiles[Math.floor(this.rnd() * tiles.length)];
+      const b = tiles[Math.floor(this.rnd() * tiles.length)];
+      if (a.kind === b.kind) continue;
+      const before = crowd(a) + crowd(b);
+      [a.kind, b.kind] = [b.kind, a.kind];
+      if (crowd(a) + crowd(b) < before) {
+        const pairs = this.tapPairs();
+        if (pairs >= minPairs && pairs <= maxPairs) continue;
+      }
+      [a.kind, b.kind] = [b.kind, a.kind];
+    }
   }
 
   // 位置不變，只換牌面；保證洗完一定有牌可以消
