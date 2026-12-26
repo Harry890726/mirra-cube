@@ -5,7 +5,7 @@
 export const COMBO_MS = 10000; // 10 秒內找到下一對就算連消
 const BREAK_MS = 90000; // 超過 90 秒沒動作，當作休息去了，不算進反應
 const MIN_MOVES = 8; // 自己找到的牌少於這個數量就不評分
-const HALF = { gentle: 10, medium: 12, hard: 15 }; // 找牌每多花這麼多秒，速度分數減半
+const HALF = { starter: 8, gentle: 10, medium: 12, hard: 15 }; // 找牌每多花這麼多秒，速度分數減半
 
 const median = (a) => {
   const s = [...a].sort((x, y) => x - y);
@@ -75,6 +75,15 @@ export class Stats {
     return this.combo();
   }
 
+  // 給自動難度用：扣掉走開休息的時間
+  pace() {
+    const rest = [...this.moves.map((m) => m.find), this.time() - this.mark].reduce((s, f) => s + Math.max(0, f - BREAK_MS), 0);
+    return {
+      secs: (this.time() - rest) / 1000,
+      hints: this.moves.filter((m) => m.hinted).length / Math.max(1, this.moves.length),
+    };
+  }
+
   // 目前連消幾對
   combo() {
     let n = 0;
@@ -123,4 +132,25 @@ export function compare(result, records) {
   if (result.reaction === null || past.length < 2) return null;
   const avg = (k) => past.reduce((s, r) => s + r[k], 0) / past.length;
   return Math.round((result.reaction - avg('reaction') + result.agility - avg('agility')) / 2);
+}
+
+/* ---------- 依通關時間自動調整難度 ---------- */
+export const LADDER = ['starter', 'gentle', 'medium', 'hard'];
+// 平均每消一對花的秒數；換算成整局，「普通」28 對約是 3 分 44 秒與 9 分 20 秒
+export const FAST = 8;
+export const SLOW = 20;
+
+// auto：{ level, streak }，streak 為連續偏快（正）或偏慢（負）的局數
+// round：{ secs, pairs, hints（提示占幾成）, done }；done 為 false 表示沒玩完就換新局
+export function adjust(auto, { secs, pairs, hints, done }) {
+  const pace = secs / pairs;
+  let v = 0;
+  if (pace >= SLOW || (done && hints > 0.5)) v = -1;
+  else if (done && pace <= FAST && hints <= 0.2) v = 1;
+  // 才玩一下就換新局，不當作快或慢
+  if (!done && !v) return auto;
+  const streak = v && Math.sign(auto.streak) === v ? auto.streak + v : v;
+  if (Math.abs(streak) < 2) return { level: auto.level, streak };
+  const i = LADDER.indexOf(auto.level) + v;
+  return { level: LADDER[Math.max(0, Math.min(LADDER.length - 1, i))], streak: 0 };
 }

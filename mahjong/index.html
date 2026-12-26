@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>麻將滑滑消</title>
-<meta name="claude:search" content="A relaxed mahjong tile matching puzzle game in Traditional Chinese for iPhone and iPad. The player slides or taps tiles so that two identical ones meet and disappear, with hints, undo, three difficulty levels, no time limit and no losing. Play is timed quietly and each finished round shows reaction, agility and combo scores. Ivory tiles on a green felt table. Also known as 麻將消消樂 or 麻將連連看.">
+<meta name="claude:search" content="A relaxed mahjong tile matching puzzle game in Traditional Chinese for iPhone and iPad. The player slides or taps tiles so that two identical ones meet and disappear, with hints, undo, difficulty that adapts to clear time or can be fixed, no time limit and no losing. Play is timed quietly and each finished round shows reaction, agility and combo scores. Ivory tiles on a green felt table. Also known as 麻將消消樂 or 麻將連連看.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14553f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -49,7 +49,7 @@
 <div class="sheet" id="settings" role="dialog" aria-modal="true" aria-labelledby="set-t" hidden>
   <div class="card">
     <h2 id="set-t">設定</h2>
-    <fieldset><legend>難度（會開新的一局）</legend><div class="seg" id="set-level"></div></fieldset>
+    <fieldset><legend>難度（會開新的一局）</legend><div class="seg" id="set-level"></div><p id="auto-now" class="fine"></p></fieldset>
     <fieldset><legend>字的大小</legend><div class="seg" id="set-font"></div></fieldset>
     <fieldset><legend>聲音</legend><div class="seg" id="set-sound"></div></fieldset>
     <div class="seg"><button id="btn-records">成績紀錄</button><button id="btn-help">怎麼玩</button></div>
@@ -83,6 +83,7 @@
     <div class="score"><p>反應力<b id="r-reaction"></b></p><p>敏捷度<b id="r-agility"></b></p></div>
     <p class="line"><span id="r-combo"></span><span id="r-time"></span></p>
     <p id="r-note"></p>
+    <p id="r-next"></p>
     <p>今天一共玩完 <b id="wins">1</b> 局。</p>
     <button class="main" id="btn-again">再玩一局</button>
   </div>

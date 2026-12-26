@@ -3,6 +3,7 @@
 
 // open：開局可以直接點掉的對數範圍，越少越難
 export const LEVELS = {
+  starter: { name: '入門', rows: 6, cols: 5, kinds: 8, open: [3, 5], autoOnly: true }, // 只有自動難度會用到
   gentle: { name: '簡單', rows: 7, cols: 6, kinds: 11, open: [3, 5] },
   medium: { name: '普通', rows: 8, cols: 7, kinds: 14, open: [2, 4] },
   hard: { name: '困難', rows: 8, cols: 8, kinds: 16, open: [1, 2] },

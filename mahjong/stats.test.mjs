@@ -1,6 +1,6 @@
 // 執行：node mahjong/stats.test.mjs
 import assert from 'node:assert/strict';
-import { Stats, compare } from './stats.js';
+import { Stats, compare, adjust } from './stats.js';
 
 let now = 0;
 const make = (saved, partial) => new Stats(saved, partial, () => now);
@@ -85,4 +85,24 @@ assert.equal(t.time(), 43000);
 const rec = (level, v) => ({ level, reaction: v, agility: v });
 assert.equal(compare(rec('hard', 70), [rec('hard', 60), rec('gentle', 90)]), null);
 assert.equal(compare(rec('hard', 70), [rec('hard', 60), rec('hard', 50), rec('gentle', 90)]), 15);
-console.log('計時與評分測試通過');
+
+// 自動難度：連續兩局同方向才換級
+const round = (perPair, hints = 0, done = true) => ({ secs: perPair * 28, pairs: 28, hints, done });
+const run = (level, ...rounds) => rounds.reduce(adjust, { level, streak: 0 });
+assert.deepEqual(run('medium', round(5)), { level: 'medium', streak: 1 });
+assert.deepEqual(run('medium', round(5), round(5)), { level: 'hard', streak: 0 });
+assert.deepEqual(run('medium', round(25), round(25)), { level: 'gentle', streak: 0 });
+assert.equal(run('medium', round(5), round(12), round(5)).level, 'medium'); // 中間正常一局就重算
+assert.deepEqual(run('medium', round(5), round(25)), { level: 'medium', streak: -1 });
+assert.equal(run('hard', round(5), round(5)).level, 'hard'); // 到頂、到底就停
+assert.equal(run('starter', round(25), round(25)).level, 'starter');
+assert.equal(run('medium', round(5, 0.3), round(5, 0.3)).level, 'medium'); // 靠提示才快，不加難
+assert.equal(run('medium', round(5, 0.8), round(5, 0.8)).level, 'gentle');
+assert.deepEqual(run('medium', round(5), round(2, 0, false)), { level: 'medium', streak: 1 }); // 剛開就換局不算
+assert.equal(run('medium', round(25, 0, false), round(25, 0, false)).level, 'gentle'); // 卡很久而放棄算慢
+// 中途走開 10 分鐘不會被當成慢
+s = play(10, 4);
+move(s, 600);
+assert.ok(Math.abs(s.pace().secs - (43 + 90 + 0.3)) < 0.01);
+
+console.log('計時、評分與自動難度測試通過');

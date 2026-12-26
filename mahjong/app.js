@@ -1,6 +1,6 @@
 import { Game, LEVELS, DIRS, currentLevel } from './core.js';
 import { FACES, faceSVG } from './tiles.js';
-import { Stats, compare } from './stats.js';
+import { Stats, compare, adjust, LADDER } from './stats.js';
 
 const $ = (id) => document.getElementById(id);
 const face = (kind) => `<span class="face">${faceSVG(kind)}</span>`;
@@ -8,7 +8,8 @@ const DIR_TEXT = { up: '上', down: '下', left: '左', right: '右' };
 const SAVE = 'mahjong-slide-v1';
 
 /* ---------- 記住設定與進度（存在這支手機裡） ---------- */
-let opts = { level: 'medium', font: 'normal', sound: 'on', seenHelp: false, winDay: '', wins: 0 };
+let opts = { level: 'auto', font: 'normal', sound: 'on', seenHelp: false, winDay: '', wins: 0, auto: { level: 'medium', streak: 0 } };
+const playLevel = () => (opts.level === 'auto' ? opts.auto.level : opts.level);
 let game;
 let stats;
 let records = []; // 最近 60 局的成績，只存在這支手機
@@ -17,7 +18,13 @@ function load() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE)) || {};
     opts = { ...opts, ...d.opts };
-    opts.level = currentLevel(opts.level);
+    if (d.opts && !d.opts.auto) {
+      // 舊版設定：從原本的難度開始自動調整
+      opts.auto = { level: currentLevel(opts.level), streak: 0 };
+      opts.level = 'auto';
+    }
+    if (!LADDER.includes(opts.auto?.level)) opts.auto = { level: 'medium', streak: 0 };
+    if (opts.level !== 'auto') opts.level = currentLevel(opts.level);
     if (Array.isArray(d.records)) records = d.records;
     if (d.game) {
       game = Game.restore(d.game);
@@ -180,7 +187,8 @@ function win() {
   $('wins').textContent = opts.wins;
   stats.run(false);
   showResult();
-  game = new Game(opts.level);
+  $('r-next').textContent = autoAdjust(true);
+  game = new Game(playLevel());
   stats = new Stats();
   save();
   tone([523, 659, 784, 1047], 0.14);
@@ -190,7 +198,7 @@ function win() {
 function newGame() {
   endDrag();
   clearHint();
-  game = new Game(opts.level);
+  game = new Game(playLevel());
   stats = new Stats();
   syncClock();
   render();
@@ -224,6 +232,21 @@ function showResult() {
       ? partial ? '這一局是中途才開始記錄，下一局就會有分數。' : '這一局多半靠提示，所以沒有算分數。'
       : diff === null ? '' : diff >= 5 ? '比您最近幾局更靈活！' : diff <= -5 ? '比最近幾局慢一點，慢慢玩也很好。' : '和您最近幾局差不多。';
   if (!partial) records = [...records, r].slice(-60);
+}
+
+// 只看在自動難度下、從頭開始記錄的局；回傳要告訴玩家的話
+function autoAdjust(done) {
+  if (opts.level !== 'auto' || stats.partial || game.levelKey !== opts.auto.level) return '';
+  const old = opts.auto.level;
+  opts.auto = adjust(opts.auto, { ...stats.pace(), pairs: game.tiles.length / 2, done });
+  const now = opts.auto.level;
+  if (now === old) return '';
+  const harder = LADDER.indexOf(now) > LADDER.indexOf(old);
+  return `下一局換成「${LEVELS[now].name}」，${harder ? '多一點挑戰。' : '輕鬆一點。'}`;
+}
+
+function paintAuto() {
+  $('auto-now').textContent = opts.level === 'auto' ? `依通關時間調整，現在是「${LEVELS[opts.auto.level].name}」` : '固定難度，不會自動調整';
 }
 
 function showRecords() {
@@ -424,11 +447,16 @@ $('btn-undo').addEventListener('click', () => {
 });
 $('btn-new').addEventListener('click', () => (game.history.length ? open('confirm') : newGame()));
 $('btn-new-yes').addEventListener('click', () => {
+  const note = autoAdjust(false);
   close();
   newGame();
+  say(note);
 });
 $('btn-again').addEventListener('click', close);
-$('btn-settings').addEventListener('click', () => open('settings'));
+$('btn-settings').addEventListener('click', () => {
+  paintAuto();
+  open('settings');
+});
 $('btn-records').addEventListener('click', showRecords);
 $('btn-help').addEventListener('click', () => open('help'));
 
@@ -436,10 +464,13 @@ $('btn-help').addEventListener('click', () => open('help'));
 load();
 applyFont();
 if (!game || !game.left.length) {
-  game = new Game(opts.level);
+  game = new Game(playLevel());
   stats = new Stats();
 }
-segment('set-level', 'level', Object.entries(LEVELS).map(([k, v]) => [k, v.name]), newGame);
+segment('set-level', 'level', [['auto', '自動'], ...Object.entries(LEVELS).filter(([, v]) => !v.autoOnly).map(([k, v]) => [k, v.name])], () => {
+  paintAuto();
+  newGame();
+});
 segment('set-font', 'font', [['normal', '一般'], ['large', '大']], applyFont);
 segment('set-sound', 'sound', [['on', '開'], ['off', '關']], () => tone([660]));
 $('demo-tap').innerHTML = face(0) + face(0);
