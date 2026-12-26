@@ -1,0 +1,81 @@
+// 執行：node mahjong/core.test.mjs
+import assert from 'node:assert/strict';
+import { Game, LEVELS, DIRS } from './core.js';
+
+// 固定亂數，結果可重現
+let s = 12345;
+const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x80000000);
+
+function board(rows) {
+  const g = new Game('easy', rnd);
+  g.rows = rows.length;
+  g.cols = rows[0].length;
+  g.tiles = [];
+  rows.forEach((row, r) =>
+    [...row].forEach((k, c) => k !== '.' && g.tiles.push({ id: g.tiles.length, kind: k, r, c, gone: false })),
+  );
+  return g;
+}
+const at = (g, r, c) => g.grid()[r][c];
+
+// 中間沒有阻擋才算一對
+let g = board(['A..A', 'B.CB']);
+assert.equal(g.tapMatch(at(g, 0, 0)), at(g, 0, 3));
+assert.equal(g.tapMatch(at(g, 1, 0)), null);
+
+// 前面的牌一起被推走，到邊界為止
+g = board(['AB..', '...A']);
+assert.deepEqual([g.push(at(g, 0, 0), 'right').group.length, g.push(at(g, 0, 0), 'right').max], [2, 2]);
+assert.equal(g.slideMatch(at(g, 0, 0), 'right', 3), null);
+assert.equal(g.push(at(g, 0, 0), 'left').max, 0);
+
+// 滑動後對齊，被推的牌留在新位置；復原會全部回來
+g = board(['AB..', '..A.']);
+const move = g.bestSlide(at(g, 0, 0), 'right', 1.4);
+assert.equal(move.n, 2);
+g.remove(at(g, 0, 0), move.partner, 'right', move.n);
+assert.equal(at(g, 0, 3).kind, 'B');
+assert.equal(g.left.length, 1);
+g.undo();
+assert.equal(at(g, 0, 1).kind, 'B');
+assert.equal(g.left.length, 3);
+
+// 往旁邊相同的牌滑：同方向才算
+g = board(['AA', 'BC']);
+assert.equal(g.bestSlide(at(g, 0, 0), 'right', 0).n, 0);
+assert.equal(g.bestSlide(at(g, 0, 0), 'left', 0), null);
+
+// 隨意亂玩，每一局都一定消得完
+for (const key of Object.keys(LEVELS)) {
+  const N = 300;
+  let shuffles = 0;
+  for (let i = 0; i < N; i++) {
+    g = new Game(key, rnd);
+    assert.ok(g.tapPairs() >= 4);
+    while (g.left.length) {
+      const moves = [];
+      for (const t of g.left) {
+        const p = g.tapMatch(t);
+        if (p) moves.push([t, p, null, 0]);
+        for (const dir of Object.keys(DIRS)) {
+          for (let n = 1; n <= g.push(t, dir).max; n++) {
+            const q = g.slideMatch(t, dir, n);
+            if (q) moves.push([t, q, dir, n]);
+          }
+        }
+      }
+      assert.equal(!!g.hint(), moves.length > 0);
+      if (!moves.length) {
+        shuffles++;
+        g.reshuffle();
+        assert.ok(g.hint());
+        continue;
+      }
+      g.remove(...moves[Math.floor(rnd() * moves.length)]);
+      const cells = g.left.map((t) => t.r * 100 + t.c);
+      assert.equal(new Set(cells).size, cells.length);
+      assert.ok(g.left.every((t) => g.inside(t.r, t.c)));
+    }
+  }
+  console.log(`${key}：${N} 局全部消完，平均每局自動洗牌 ${(shuffles / N).toFixed(2)} 次`);
+}
