@@ -1,5 +1,6 @@
 import { Game, LEVELS, DIRS, currentLevel } from './core.js';
 import { FACES, faceSVG } from './tiles.js';
+import { Stats, compare } from './stats.js';
 
 const $ = (id) => document.getElementById(id);
 const face = (kind) => `<span class="face">${faceSVG(kind)}</span>`;
@@ -9,20 +10,27 @@ const SAVE = 'mahjong-slide-v1';
 /* ---------- 記住設定與進度（存在這支手機裡） ---------- */
 let opts = { level: 'medium', font: 'normal', sound: 'on', seenHelp: false, winDay: '', wins: 0 };
 let game;
+let stats;
+let records = []; // 最近 60 局的成績，只存在這支手機
 
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE)) || {};
     opts = { ...opts, ...d.opts };
     opts.level = currentLevel(opts.level);
-    if (d.game) game = Game.restore(d.game);
+    if (Array.isArray(d.records)) records = d.records;
+    if (d.game) {
+      game = Game.restore(d.game);
+      // 舊版存檔沒有計時資料，已經消過牌的那一局就不評分
+      stats = new Stats(d.stats, !d.stats && game.left.length < game.tiles.length);
+    }
   } catch {
     game = null;
   }
 }
 function save() {
   try {
-    localStorage.setItem(SAVE, JSON.stringify({ opts, game }));
+    localStorage.setItem(SAVE, JSON.stringify({ opts, game, stats, records }));
   } catch { /* 無痕模式等情況存不了，照常可玩 */ }
 }
 
@@ -50,6 +58,7 @@ function tone(freqs, gap = 0.09) {
 }
 
 /* ---------- 畫面 ---------- */
+const sheets = [...document.querySelectorAll('.sheet')];
 const table = $('table');
 const boardEl = $('board');
 let els = new Map();
@@ -117,6 +126,7 @@ function showHint() {
   clearHint();
   const h = game.hint();
   if (!h) return;
+  stats.hint();
   els.get(h.tile.id).classList.add('hint');
   els.get(h.partner.id).classList.add('hint');
   const name = FACES[h.tile.kind].name;
@@ -133,7 +143,8 @@ function showHint() {
 }
 
 /* ---------- 消牌 ---------- */
-function clearPair(tile, partner, steps) {
+function clearPair(tile, partner, steps, grabbed) {
+  const combo = stats.clear(grabbed, steps.reduce((n, s) => n + s.n, 0));
   game.remove(tile, partner, steps);
   for (const t of game.left) place(t);
   for (const t of [tile, partner]) {
@@ -145,7 +156,7 @@ function clearPair(tile, partner, steps) {
     setTimeout(() => el.remove(), 450);
   }
   tone([660, 880]);
-  say('');
+  say(combo > 1 ? `連消 ${combo} 次！` : '');
   status();
   if (!game.left.length) return win();
   if (!game.hint()) {
@@ -155,6 +166,7 @@ function clearPair(tile, partner, steps) {
       if (game !== current) return;
       endDrag();
       render();
+      stats.restart();
       say('沒有牌可以消了，已經幫您重新洗牌');
     }, 460);
   }
@@ -166,7 +178,10 @@ function win() {
   opts.wins = opts.winDay === today ? opts.wins + 1 : 1;
   opts.winDay = today;
   $('wins').textContent = opts.wins;
+  stats.run(false);
+  showResult();
   game = new Game(opts.level);
+  stats = new Stats();
   save();
   tone([523, 659, 784, 1047], 0.14);
   setTimeout(open, 500, 'win');
@@ -176,9 +191,55 @@ function newGame() {
   endDrag();
   clearHint();
   game = new Game(opts.level);
+  stats = new Stats();
+  syncClock();
   render();
   say('');
   save();
+}
+
+/* ---------- 計時與成績 ---------- */
+// 只有真的看著牌桌時才計時
+function syncClock() {
+  stats.run(!document.hidden && sheets.every((s) => s.hidden));
+}
+document.addEventListener('visibilitychange', () => {
+  syncClock();
+  if (document.hidden) save();
+});
+
+const clockText = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+
+function showResult() {
+  const level = currentLevel(game.levelKey);
+  const partial = stats.partial;
+  const r = { day: Date.now(), level, ...stats.result(level) };
+  const diff = compare(r, records);
+  $('r-reaction').textContent = r.reaction ?? '－';
+  $('r-agility').textContent = r.agility ?? '－';
+  $('r-combo').textContent = `最高連消 ${r.combo} 次`;
+  $('r-time').textContent = partial ? '' : `用時 ${clockText(r.secs)}`;
+  $('r-note').textContent =
+    r.reaction === null
+      ? partial ? '這一局是中途才開始記錄，下一局就會有分數。' : '這一局多半靠提示，所以沒有算分數。'
+      : diff === null ? '' : diff >= 5 ? '比您最近幾局更靈活！' : diff <= -5 ? '比最近幾局慢一點，慢慢玩也很好。' : '和您最近幾局差不多。';
+  if (!partial) records = [...records, r].slice(-60);
+}
+
+function showRecords() {
+  const rows = records.slice(-7).reverse().map((r) => {
+    const d = new Date(r.day);
+    return [`${d.getMonth() + 1}/${d.getDate()}`, LEVELS[r.level]?.name ?? '', r.reaction ?? '－', r.agility ?? '－', r.combo, clockText(r.secs)];
+  });
+  const body = $('rec-body');
+  body.textContent = '';
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const v of row) tr.insertCell().textContent = v;
+  }
+  $('rec-table').hidden = !rows.length;
+  $('rec-empty').hidden = rows.length > 0;
+  open('records');
 }
 
 /* ---------- 手指操作 ---------- */
@@ -268,7 +329,7 @@ table.addEventListener('pointerdown', (e) => {
   if (!el || !els.has(+el.dataset.id)) return;
   clearHint();
   const tile = game.tiles[+el.dataset.id];
-  drag = { tile, pointer: e.pointerId, x: e.clientX, y: e.clientY, axis: null, moved: [], best: null };
+  drag = { tile, pointer: e.pointerId, x: e.clientX, y: e.clientY, axis: null, moved: [], best: null, grabbed: stats.time() };
   el.classList.add('held');
   try { table.setPointerCapture(e.pointerId); } catch { /* 部分舊機型不支援 */ }
 });
@@ -280,15 +341,19 @@ table.addEventListener('pointermove', (e) => {
 table.addEventListener('pointerup', (e) => {
   if (!drag || e.pointerId !== drag.pointer) return;
   aim(e);
-  const { tile, axis, best } = drag;
+  const { tile, axis, best, grabbed } = drag;
   endDrag();
   if (axis) {
-    if (best) clearPair(tile, best.partner, best.steps);
-    else say('這樣還對不上，牌已放回原位');
+    if (best) clearPair(tile, best.partner, best.steps, grabbed);
+    else {
+      stats.miss();
+      say('這樣還對不上，牌已放回原位');
+    }
     return;
   }
   const partner = game.tapMatch(tile);
-  if (partner) return clearPair(tile, partner, []);
+  if (partner) return clearPair(tile, partner, [], grabbed);
+  stats.miss();
   const el = els.get(tile.id);
   el.classList.add('no');
   setTimeout(() => el.classList.remove('no'), 320);
@@ -304,11 +369,11 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* ---------- 對話框與按鈕 ---------- */
-const sheets = [...document.querySelectorAll('.sheet')];
 function open(id) {
   endDrag();
   clearHint();
   sheets.forEach((s) => (s.hidden = s.id !== id));
+  syncClock();
   $(id).querySelector('button.main').focus({ preventScroll: true });
 }
 function close() {
@@ -319,7 +384,11 @@ function close() {
     say('先按「提示」看看也可以');
     save();
   }
-  if (wasWin) render();
+  if (wasWin) {
+    render();
+    say('');
+  }
+  syncClock();
 }
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
 document.addEventListener('keydown', (e) => e.key === 'Escape' && close());
@@ -348,6 +417,7 @@ $('btn-undo').addEventListener('click', () => {
   endDrag();
   clearHint();
   if (!game.undo()) return;
+  stats.undo();
   render();
   say('已回到上一步');
   save();
@@ -359,12 +429,16 @@ $('btn-new-yes').addEventListener('click', () => {
 });
 $('btn-again').addEventListener('click', close);
 $('btn-settings').addEventListener('click', () => open('settings'));
+$('btn-records').addEventListener('click', showRecords);
 $('btn-help').addEventListener('click', () => open('help'));
 
 /* ---------- 開始 ---------- */
 load();
 applyFont();
-if (!game || !game.left.length) game = new Game(opts.level);
+if (!game || !game.left.length) {
+  game = new Game(opts.level);
+  stats = new Stats();
+}
 segment('set-level', 'level', Object.entries(LEVELS).map(([k, v]) => [k, v.name]), newGame);
 segment('set-font', 'font', [['normal', '一般'], ['large', '大']], applyFont);
 segment('set-sound', 'sound', [['on', '開'], ['off', '關']], () => tone([660]));
@@ -378,6 +452,7 @@ new ResizeObserver(() => {
   layout();
 }).observe(table);
 if (!opts.seenHelp) open('help');
+syncClock();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   try {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>麻將滑滑消</title>
-<meta name="claude:search" content="A relaxed mahjong tile matching puzzle game in Traditional Chinese for iPhone and iPad. The player slides or taps tiles so that two identical ones meet and disappear, with hints, undo, three board sizes and no timer or losing. Ivory tiles on a green felt table. Also known as 麻將消消樂 or 麻將連連看.">
+<meta name="claude:search" content="A relaxed mahjong tile matching puzzle game in Traditional Chinese for iPhone and iPad. The player slides or taps tiles so that two identical ones meet and disappear, with hints, undo, three difficulty levels, no time limit and no losing. Play is timed quietly and each finished round shows reaction, agility and combo scores. Ivory tiles on a green felt table. Also known as 麻將消消樂 or 麻將連連看.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14553f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -41,7 +41,7 @@
     <h2 id="help-t">怎麼玩</h2>
     <div class="how"><div class="demo" id="demo-tap"></div><p>兩張一樣的牌，中間沒有擋住，<b>點一下</b>就消掉。</p></div>
     <div class="how"><div class="demo" id="demo-slide"></div><p>沒有對齊時，用手指<b>滑動</b>牌去對，中途可以<b>轉一個彎</b>。</p></div>
-    <p>慢慢玩，不計時，也不會輸。</p>
+    <p>慢慢玩，沒有時間限制，也不會輸。</p>
     <button class="main" data-close>開始玩</button>
   </div>
 </div>
@@ -52,7 +52,17 @@
     <fieldset><legend>難度（會開新的一局）</legend><div class="seg" id="set-level"></div></fieldset>
     <fieldset><legend>字的大小</legend><div class="seg" id="set-font"></div></fieldset>
     <fieldset><legend>聲音</legend><div class="seg" id="set-sound"></div></fieldset>
-    <button id="btn-help">怎麼玩</button>
+    <div class="seg"><button id="btn-records">成績紀錄</button><button id="btn-help">怎麼玩</button></div>
+    <button class="main" data-close>回到遊戲</button>
+  </div>
+</div>
+
+<div class="sheet" id="records" role="dialog" aria-modal="true" aria-labelledby="rec-t" hidden>
+  <div class="card">
+    <h2 id="rec-t">成績紀錄</h2>
+    <table id="rec-table"><thead><tr><th>日期</th><th>難度</th><th>反應</th><th>敏捷</th><th>連消</th><th>用時</th></tr></thead><tbody id="rec-body"></tbody></table>
+    <p id="rec-empty">玩完一局，就會記在這裡。</p>
+    <p class="fine">反應：找到下一對牌有多快。敏捷：手的動作有多快、多準。兩項滿分都是 100，連消越多分數越高。這是遊戲分數，不是健康檢查。</p>
     <button class="main" data-close>回到遊戲</button>
   </div>
 </div>
@@ -70,6 +80,9 @@
   <div class="card">
     <div class="demo" id="demo-win"></div>
     <h2 id="win-t">全部消完了，好厲害！</h2>
+    <div class="score"><p>反應力<b id="r-reaction"></b></p><p>敏捷度<b id="r-agility"></b></p></div>
+    <p class="line"><span id="r-combo"></span><span id="r-time"></span></p>
+    <p id="r-note"></p>
     <p>今天一共玩完 <b id="wins">1</b> 局。</p>
     <button class="main" id="btn-again">再玩一局</button>
   </div>

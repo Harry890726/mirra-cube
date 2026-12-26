@@ -1,6 +1,6 @@
 // 離線可玩：有網路時拿最新版，沒網路時用上次存下來的檔案
 const CACHE = 'mahjong-slide';
-const FILES = ['./', 'style.css', 'app.js', 'core.js', 'tiles.js', 'glyphs.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const FILES = ['./', 'style.css', 'app.js', 'core.js', 'tiles.js', 'stats.js', 'glyphs.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
