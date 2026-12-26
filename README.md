@@ -27,7 +27,7 @@ python3 -m http.server 8000
 
 ## 麻將滑滑消（`mahjong/`）
 給長輩玩的簡易版麻將消消樂，為 iPhone／iPad 設計：點一下或滑動牌，讓兩張一樣的牌對上就消掉。
-不計時、不會輸，有提示、上一步、三種牌數，進度自動保存，可離線玩。
+不計時、不會輸，有提示、上一步、三種難度，進度自動保存，可離線玩。
 規則測試：`node mahjong/core.test.mjs`。牌面文字取自霞鶩文楷 TC（SIL OFL 1.1）。
 網址：https://harry890726.github.io/mirra-cube/mahjong/ （用 Safari 開啟 → 分享 → 加入主畫面）
 

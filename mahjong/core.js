@@ -1,11 +1,20 @@
 // 遊戲規則（不碰畫面，可在 Node 中測試）
 // 牌：{ id, kind, r, c, gone }
 
+// open：開局可以直接點掉的對數範圍，越少越難
 export const LEVELS = {
-  easy: { name: '少', rows: 6, cols: 5, kinds: 8 },
-  normal: { name: '中', rows: 7, cols: 6, kinds: 11 },
-  more: { name: '多', rows: 8, cols: 7, kinds: 14 },
+  gentle: { name: '簡單', rows: 7, cols: 6, kinds: 11, open: [4, 99] },
+  medium: { name: '普通', rows: 8, cols: 7, kinds: 14, open: [2, 4] },
+  hard: { name: '困難', rows: 8, cols: 8, kinds: 16, open: [1, 2] },
 };
+
+// 舊版的牌數設定：只用來接著玩完以前存下的牌局
+const OLD_LEVELS = {
+  easy: { rows: 6, cols: 5, kinds: 8, next: 'gentle' },
+  normal: { rows: 7, cols: 6, kinds: 11, next: 'medium' },
+  more: { rows: 8, cols: 7, kinds: 14, next: 'hard' },
+};
+export const currentLevel = (key) => (LEVELS[key] ? key : OLD_LEVELS[key]?.next || 'medium');
 
 export const DIRS = {
   up: [-1, 0],
@@ -26,7 +35,7 @@ export class Game {
   constructor(levelKey, rnd = Math.random) {
     this.levelKey = levelKey;
     this.rnd = rnd;
-    const { rows, cols, kinds } = LEVELS[levelKey];
+    const { rows, cols, kinds, open = [1, 99] } = LEVELS[levelKey] || OLD_LEVELS[levelKey];
     this.rows = rows;
     this.cols = cols;
     this.history = [];
@@ -36,8 +45,7 @@ export class Game {
     for (let id = 0; id < deck.length; id++) {
       this.tiles.push({ id, kind: deck[id], r: Math.floor(id / cols), c: id % cols, gone: false });
     }
-    // 開局至少有幾對可以直接點掉
-    this.reshuffle(4);
+    this.reshuffle(...open);
   }
 
   static restore(data, rnd = Math.random) {
@@ -220,7 +228,7 @@ export class Game {
   }
 
   // 位置不變，只換牌面；保證洗完一定有牌可以消
-  reshuffle(minPairs = 1) {
+  reshuffle(minPairs = 1, maxPairs = Infinity) {
     const left = this.left;
     if (!left.length) return;
     const kinds = left.map((t) => t.kind);
@@ -228,7 +236,8 @@ export class Game {
     for (let i = 0; i < 300; i++) {
       shuffle(kinds, this.rnd);
       left.forEach((t, j) => (t.kind = kinds[j]));
-      if (this.tapPairs() >= need) return;
+      const pairs = this.tapPairs();
+      if (pairs >= need && pairs <= maxPairs) return;
     }
     if (this.hint()) return;
     // 極少見：牌太分散，直接把剩下的牌排在一起

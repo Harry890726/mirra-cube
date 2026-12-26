@@ -1,4 +1,4 @@
-import { Game, LEVELS, DIRS } from './core.js';
+import { Game, LEVELS, DIRS, currentLevel } from './core.js';
 import { FACES, faceSVG } from './tiles.js';
 
 const $ = (id) => document.getElementById(id);
@@ -7,14 +7,14 @@ const DIR_TEXT = { up: '上', down: '下', left: '左', right: '右' };
 const SAVE = 'mahjong-slide-v1';
 
 /* ---------- 記住設定與進度（存在這支手機裡） ---------- */
-let opts = { level: 'normal', font: 'normal', sound: 'on', seenHelp: false, winDay: '', wins: 0 };
+let opts = { level: 'medium', font: 'normal', sound: 'on', seenHelp: false, winDay: '', wins: 0 };
 let game;
 
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE)) || {};
     opts = { ...opts, ...d.opts };
-    if (!LEVELS[opts.level]) opts.level = 'normal';
+    opts.level = currentLevel(opts.level);
     if (d.game) game = Game.restore(d.game);
   } catch {
     game = null;

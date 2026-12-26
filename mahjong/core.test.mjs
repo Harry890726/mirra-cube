@@ -1,13 +1,13 @@
 // 執行：node mahjong/core.test.mjs
 import assert from 'node:assert/strict';
-import { Game, LEVELS, DIRS } from './core.js';
+import { Game, LEVELS, DIRS, currentLevel } from './core.js';
 
 // 固定亂數，結果可重現
 let s = 12345;
 const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x80000000);
 
 function board(rows) {
-  const g = new Game('easy', rnd);
+  const g = new Game('gentle', rnd);
   g.rows = rows.length;
   g.cols = rows[0].length;
   g.tiles = [];
@@ -59,13 +59,19 @@ g = board(['AA', 'BC']);
 assert.equal(g.bestSlide(at(g, 0, 0), 'right', 0).n, 0);
 assert.equal(g.bestSlide(at(g, 0, 0), 'left', 0), null);
 
+// 舊版存檔可以接著玩，舊設定會換成新的難度
+g = Game.restore(JSON.parse(JSON.stringify(new Game('more', rnd))), rnd);
+assert.equal(g.left.length, 56);
+assert.deepEqual(['easy', 'normal', 'more', 'hard', '?'].map(currentLevel), ['gentle', 'medium', 'hard', 'hard', 'medium']);
+
 // 隨意亂玩，每一局都一定消得完
 for (const key of Object.keys(LEVELS)) {
   const N = 300;
   let shuffles = 0;
   for (let i = 0; i < N; i++) {
     g = new Game(key, rnd);
-    assert.ok(g.tapPairs() >= 4);
+    const [lo, hi] = LEVELS[key].open;
+    assert.ok(g.tapPairs() >= lo && g.tapPairs() <= hi);
     while (g.left.length) {
       const moves = [];
       for (const t of g.left) {
