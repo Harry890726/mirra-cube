@@ -33,12 +33,26 @@ assert.equal(g.push(at(g, 0, 0), 'left').max, 0);
 g = board(['AB..', '..A.']);
 const move = g.bestSlide(at(g, 0, 0), 'right', 1.4);
 assert.equal(move.n, 2);
-g.remove(at(g, 0, 0), move.partner, 'right', move.n);
+g.remove(at(g, 0, 0), move.partner, [{ dir: 'right', n: move.n }]);
 assert.equal(at(g, 0, 3).kind, 'B');
 assert.equal(g.left.length, 1);
 g.undo();
 assert.equal(at(g, 0, 1).kind, 'B');
 assert.equal(g.left.length, 3);
+
+// 轉一個彎：先往右推開 B，再往下對上 A；差一格要有容許值才算
+g = board(['AB..', '....', '...A']);
+const start = JSON.stringify(g.tiles);
+let turn = g.bestTurn(at(g, 0, 0), 'right', 1.1, 'down', 2.2, 0);
+assert.deepEqual(turn.steps, [{ dir: 'right', n: 1 }, { dir: 'down', n: 2 }]);
+assert.equal(JSON.stringify(g.tiles), start);
+g.remove(at(g, 0, 0), turn.partner, turn.steps);
+assert.equal(at(g, 0, 2).kind, 'B');
+g.undo();
+assert.equal(JSON.stringify(g.tiles), start);
+assert.equal(g.bestTurn(at(g, 0, 0), 'right', 1, 'down', 1, 0), null);
+assert.ok(g.bestTurn(at(g, 0, 0), 'right', 1, 'down', 1, 1));
+assert.equal(g.bestTurn(at(g, 0, 0), 'left', 1, 'down', 2, 0), null);
 
 // 往旁邊相同的牌滑：同方向才算
 g = board(['AA', 'BC']);
@@ -56,11 +70,11 @@ for (const key of Object.keys(LEVELS)) {
       const moves = [];
       for (const t of g.left) {
         const p = g.tapMatch(t);
-        if (p) moves.push([t, p, null, 0]);
+        if (p) moves.push([t, p, []]);
         for (const dir of Object.keys(DIRS)) {
           for (let n = 1; n <= g.push(t, dir).max; n++) {
             const q = g.slideMatch(t, dir, n);
-            if (q) moves.push([t, q, dir, n]);
+            if (q) moves.push([t, q, [{ dir, n }]]);
           }
         }
       }

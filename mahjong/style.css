@@ -90,7 +90,7 @@ footer { display: grid; grid-template-columns: repeat(3, minmax(0, auto)); gap: 
   touch-action: none;
   transition: transform 0.18s ease-out;
 }
-.tile.drag { transition: none; z-index: 3; }
+.tile.drag { transition: transform 0.05s linear; z-index: 3; }
 .still .tile { transition: none; }
 .face {
   display: block;

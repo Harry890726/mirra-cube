@@ -134,15 +134,52 @@ export class Game {
     return null;
   }
 
-  remove(tile, partner, dir = null, n = 0) {
-    this.history.push(this.tiles.map((t) => ({ ...t })));
-    if (dir && n) {
+  // 依序走完每一段（steps：[{ dir, n }]）；有一段走不過去就回傳 false
+  walk(tile, steps) {
+    for (const { dir, n } of steps) {
+      const { group, max } = this.push(tile, dir);
+      if (n > max) return false;
       const [dr, dc] = DIRS[dir];
-      for (const t of this.push(tile, dir).group) {
+      for (const t of group) {
         t.r += dr * n;
         t.c += dc * n;
       }
     }
+    return true;
+  }
+
+  // 假裝走過 steps，看 fn 的結果，再把牌放回原位
+  after(tile, steps, fn) {
+    const before = this.tiles.map((t) => [t.r, t.c]);
+    const result = this.walk(tile, steps) ? fn() : null;
+    this.tiles.forEach((t, i) => ([t.r, t.c] = before[i]));
+    return result;
+  }
+
+  // 轉一個彎的滑法。slack：每一段容許差幾格
+  bestTurn(tile, dir1, cells1, dir2, cells2, slack) {
+    const n1 = Math.round(cells1);
+    const n2 = Math.round(cells2);
+    const tries = [];
+    for (let i = -slack; i <= slack; i++) {
+      for (let j = -slack; j <= slack; j++) {
+        const a = n1 + i;
+        const b = n2 + j;
+        if (a > 0 && b > 0) tries.push({ a, b, off: Math.abs(a - cells1) + Math.abs(b - cells2) });
+      }
+    }
+    tries.sort((x, y) => x.off - y.off);
+    for (const { a, b } of tries) {
+      const steps = [{ dir: dir1, n: a }, { dir: dir2, n: b }];
+      const partner = this.after(tile, steps, () => this.tapMatch(tile));
+      if (partner) return { steps, partner };
+    }
+    return null;
+  }
+
+  remove(tile, partner, steps = []) {
+    this.history.push(this.tiles.map((t) => ({ ...t })));
+    this.walk(tile, steps);
     tile.gone = true;
     partner.gone = true;
   }

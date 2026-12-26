@@ -133,8 +133,8 @@ function showHint() {
 }
 
 /* ---------- 消牌 ---------- */
-function clearPair(tile, partner, dir, n) {
-  game.remove(tile, partner, dir, n);
+function clearPair(tile, partner, steps) {
+  game.remove(tile, partner, steps);
   for (const t of game.left) place(t);
   for (const t of [tile, partner]) {
     place(t);
@@ -195,34 +195,71 @@ function endDrag() {
   drag = null;
 }
 
+const dirOf = (axis, v) => (axis === 'x' ? (v < 0 ? 'left' : 'right') : v < 0 ? 'up' : 'down');
+const TURN = 0.6; // 側向滑超過這麼多格才算轉彎，稍微滑歪不會誤判
+
 function aim(e) {
-  const dx = e.clientX - drag.x;
-  const dy = e.clientY - drag.y;
-  // 先決定橫向或直向；滑超過 1/5 張牌才算滑動，手抖不會誤觸
+  const d = { x: (e.clientX - drag.x) / W, y: (e.clientY - drag.y) / H };
+  // 滑超過 1/5 張牌才算滑動，手抖不會誤觸
   if (!drag.axis) {
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.max(10, W * 0.2)) return;
-    drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    if (Math.max(Math.abs(d.x * W), Math.abs(d.y * H)) < Math.max(10, W * 0.2)) return;
+    drag.axis = Math.abs(d.x * W) >= Math.abs(d.y * H) ? 'x' : 'y';
   }
-  const horizontal = drag.axis === 'x';
-  const v = horizontal ? dx : dy;
-  const size = horizontal ? W : H;
-  const dir = horizontal ? (v < 0 ? 'left' : 'right') : v < 0 ? 'up' : 'down';
-  const { group, max } = game.push(drag.tile, dir);
-  const cells = Math.min(Math.abs(v) / size, max);
+  let side = drag.axis === 'x' ? 'y' : 'x';
+  // 一開始滑錯方向，直接改滑另一邊就好
+  if (Math.abs(d[drag.axis]) < 0.5 && Math.abs(d[side]) >= TURN) [drag.axis, side] = [side, drag.axis];
 
-  for (const t of drag.moved) if (!group.includes(t)) place(t);
-  drag.moved = group;
-  const off = Math.sign(v) * (max ? cells * size : Math.min(Math.abs(v), size * 0.08));
-  for (const t of group) {
-    els.get(t.id).classList.add('drag');
-    place(t, horizontal ? off : 0, horizontal ? 0 : off);
+  const { tile } = drag;
+  const main = { dir: dirOf(drag.axis, d[drag.axis]), n: Math.abs(d[drag.axis]) };
+  const turn = { dir: dirOf(side, d[side]), n: Math.abs(d[side]) };
+  const single = () => {
+    const b = game.bestSlide(tile, main.dir, Math.min(main.n, game.push(tile, main.dir).max));
+    return b && { partner: b.partner, steps: b.n ? [{ dir: main.dir, n: b.n }] : [] };
+  };
+  const bend = (slack) =>
+    game.bestTurn(tile, main.dir, main.n, turn.dir, turn.n, slack) || game.bestTurn(tile, turn.dir, turn.n, main.dir, main.n, slack);
+
+  let legs = [main];
+  if (turn.n < TURN) {
+    drag.best = single();
+  } else {
+    drag.best = bend(0) || (turn.n < 1 && single()) || bend(1);
+    if (!drag.best || drag.best.steps.length === 2) {
+      legs = [main, turn];
+      // 先走哪一段：照對得上的那條路；都對不上就走推得動的
+      const first = drag.best ? drag.best.steps[0].dir : game.push(tile, main.dir).max ? main.dir : turn.dir;
+      if (first !== main.dir) legs.reverse();
+    }
   }
+  showDrag(legs);
 
-  drag.dir = dir;
-  drag.best = game.bestSlide(drag.tile, dir, cells);
   const mark = drag.best && els.get(drag.best.partner.id);
   boardEl.querySelectorAll('.match').forEach((el) => el !== mark && el.classList.remove('match'));
   mark?.classList.add('match');
+}
+
+// 牌跟著手指走：轉彎前那一段先對齊格子，最後一段平滑移動
+function showDrag(legs) {
+  const { tile } = drag;
+  const offs = new Map();
+  const steps = [];
+  legs.forEach((leg, i) => {
+    const last = i === legs.length - 1;
+    const { group, max } = game.after(tile, steps, () => game.push(tile, leg.dir));
+    const n = Math.min(last ? leg.n : Math.round(leg.n), max || (last ? 0.08 : 0));
+    const [dr, dc] = DIRS[leg.dir];
+    for (const t of group) {
+      const o = offs.get(t) || [0, 0];
+      offs.set(t, [o[0] + dc * n * W, o[1] + dr * n * H]);
+    }
+    if (!last) steps.push({ dir: leg.dir, n });
+  });
+  for (const t of drag.moved) if (!offs.has(t)) place(t);
+  drag.moved = [...offs.keys()];
+  for (const [t, [x, y]] of offs) {
+    els.get(t.id).classList.add('drag');
+    place(t, x, y);
+  }
 }
 
 table.addEventListener('pointerdown', (e) => {
@@ -231,7 +268,7 @@ table.addEventListener('pointerdown', (e) => {
   if (!el || !els.has(+el.dataset.id)) return;
   clearHint();
   const tile = game.tiles[+el.dataset.id];
-  drag = { tile, pointer: e.pointerId, x: e.clientX, y: e.clientY, axis: null, moved: [], best: null, dir: null };
+  drag = { tile, pointer: e.pointerId, x: e.clientX, y: e.clientY, axis: null, moved: [], best: null };
   el.classList.add('held');
   try { table.setPointerCapture(e.pointerId); } catch { /* 部分舊機型不支援 */ }
 });
@@ -243,15 +280,15 @@ table.addEventListener('pointermove', (e) => {
 table.addEventListener('pointerup', (e) => {
   if (!drag || e.pointerId !== drag.pointer) return;
   aim(e);
-  const { tile, axis, best, dir } = drag;
+  const { tile, axis, best } = drag;
   endDrag();
   if (axis) {
-    if (best) clearPair(tile, best.partner, dir, best.n);
+    if (best) clearPair(tile, best.partner, best.steps);
     else say('這樣還對不上，牌已放回原位');
     return;
   }
   const partner = game.tapMatch(tile);
-  if (partner) return clearPair(tile, partner, null, 0);
+  if (partner) return clearPair(tile, partner, []);
   const el = els.get(tile.id);
   el.classList.add('no');
   setTimeout(() => el.classList.remove('no'), 320);
